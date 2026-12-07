@@ -17,7 +17,7 @@ def test_counts_and_pairs():
     assert isinstance(a, float)
     assert cr.fnch_mean(m.iloc[0], m.iloc[1], N, a) == pytest.approx(K.iloc[0, 1], abs=1e-8)
     assert cr.affinity_mle(5, 5, 9, 12) == np.inf
-    assert cr.affinity_map([1, 2, 3], 5, 9, 12).shape == (3,)
+    assert cr.affinity_map([2, 3, 4], 5, 9, 12).shape == (3,)
     post = cr.affinity_posterior(3, 5, 9, 12)
     assert list(post.columns) == ["median", "mean", "lower", "upper", "pd", "p_positive"]
     assert post["lower"][0] < post["median"][0] < post["upper"][0]

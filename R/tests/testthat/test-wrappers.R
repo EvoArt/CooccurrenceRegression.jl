@@ -12,7 +12,7 @@ test_that("counts and pair estimates", {
   expect_equal(fnch_mean(cc$m[1], cc$m[2], cc$N, affinity_mle(cc$K[1, 2], cc$m[1], cc$m[2], cc$N)),
                cc$K[1, 2], tolerance = 1e-8)
   expect_equal(affinity_mle(5, 5, 9, 12), Inf)
-  expect_length(affinity_map(c(1, 2, 3), 5, 9, 12), 3)
+  expect_length(affinity_map(c(2, 3, 4), 5, 9, 12), 3)
   post <- affinity_posterior(3, 5, 9, 12)
   expect_named(post, c("median", "mean", "lower", "upper", "pd", "p_positive"))
   expect_true(post$lower < post$median && post$median < post$upper)
