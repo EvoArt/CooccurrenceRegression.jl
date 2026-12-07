@@ -334,4 +334,7 @@ def to_inference_data(draws):
     draws = draws.sort_values(["chain", "draw"])
     n_chains = draws["chain"].nunique()
     params = [c for c in draws.columns if c not in ("chain", "draw")]
-    return az.from_dict(posterior={p: draws[p].to_numpy().reshape(n_chains, -1) for p in params})
+    posterior = {p: draws[p].to_numpy().reshape(n_chains, -1) for p in params}
+    if int(az.__version__.split(".")[0]) >= 1:      # ArviZ 1 takes a dict of groups
+        return az.from_dict({"posterior": posterior})
+    return az.from_dict(posterior=posterior)
