@@ -35,7 +35,10 @@ function _network_pairs(Y, b)
     return [(p.i, p.j) for p in wp], [p.k for p in wp], (r, α) -> weighted_logpdf(wp[r], α)
 end
 
-_normal_on_grid(grid, μ, σ) =(p = exp.(-0.5 .* ((grid .- μ) ./ σ) .^ 2); p ./ sum(p))
+# weight of grid point x in P(α > c): a point at c counts half
+_above(x, c) = x > c ? 1.0 : x == c ? 0.5 : 0.0
+
+_normal_on_grid(grid, μ, σ) = (p =exp.(-0.5 .* ((grid .- μ) ./ σ) .^ 2); p ./ sum(p))
 
 """
     affinity_network(Y; site_weights=true, threshold=0.95, prior_sd=4.0,
@@ -114,7 +117,7 @@ function affinity_network(Y::AbstractMatrix; site_weights=true, threshold::Real=
     slab = _normal_on_grid(grid, μ, σ)
     v0 = L0[:, a]
     v1 = Float64.(L * Float32.(slab))
-    va = Float64.(L * Float32.(slab .* (grid .> μ)))
+    va = Float64.(L * Float32.(slab .* _above.(grid, μ)))
     p_slab = @. (1 - π) * v1 / (π * v0 + (1 - π) * v1)
     p_above = va ./ v1
     edge = [p_slab[r] > threshold ? (p_above[r] > 0.5 ? 1 : -1) : 0 for r in 1:n]
@@ -127,7 +130,7 @@ function affinity_network(Y::AbstractMatrix; site_weights=true, threshold::Real=
         post .= view(L, r, :) .* vague
         post ./= sum(post)
         med[r] = grid[min(searchsortedfirst(cumsum(post), 0.5), length(grid))]
-        ppos[r] = sum(post[grid .> 0])
+        ppos[r] = sum(post .* _above.(grid, 0.0))
     end
 
     pairs = (i = first.(ij), j = last.(ij), k = k, p_slab = p_slab, p_above = p_above, edge = edge,
