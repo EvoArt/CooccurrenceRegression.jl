@@ -20,7 +20,22 @@ function _likelihood_rows(f, n, grid, points)
     return L, L0
 end
 
-_normal_on_grid(grid, μ, σ) = (p = exp.(-0.5 .* ((grid .- μ) ./ σ) .^ 2); p ./ sum(p))
+# informative pairs (i > j, ordered by j then i), their counts, and the log likelihood of
+# pair r at α
+function _network_pairs(Y)
+    K, m, N = cooccurrence_counts(Y)
+    S = length(m)
+    ij = [(i, j) for j in 1:S-1 for i in j+1:S if 0 < m[i] < N && 0 < m[j] < N]
+    k = [K[i, j] for (i, j) in ij]
+    return ij, k, (r, α) -> fnch_logpdf(k[r], m[ij[r][1]], m[ij[r][2]], N, α)
+end
+
+function _network_pairs(Y, b)
+    wp = sort(site_weighted_pairs(Y; b); by = p -> (p.j, p.i))
+    return [(p.i, p.j) for p in wp], [p.k for p in wp], (r, α) -> weighted_logpdf(wp[r], α)
+end
+
+_normal_on_grid(grid, μ, σ) =(p = exp.(-0.5 .* ((grid .- μ) ./ σ) .^ 2); p ./ sum(p))
 
 """
     affinity_network(Y; site_weights=true, threshold=0.95, prior_sd=4.0,
@@ -73,18 +88,8 @@ function affinity_network(Y::AbstractMatrix; site_weights=true, threshold::Real=
     grid = collect(Float64, alpha_grid)
     mus = collect(Float64, mu_grid)
 
-    if site_weights === false
-        K, m, N = cooccurrence_counts(Y)
-        S = length(m)
-        ij = [(i, j) for j in 1:S-1 for i in j+1:S if 0 < m[i] < N && 0 < m[j] < N]
-        k = [K[i, j] for (i, j) in ij]
-        f = (r, a) -> fnch_logpdf(k[r], m[ij[r][1]], m[ij[r][2]], N, a)
-    else
-        wp = sort(site_weighted_pairs(Y; b = site_weights === true ? nothing : site_weights); by = p -> (p.j, p.i))
-        ij = [(p.i, p.j) for p in wp]
-        k = [p.k for p in wp]
-        f = (r, a) -> weighted_logpdf(wp[r], a)
-    end
+    ij, k, f = site_weights === false ? _network_pairs(Y) :
+               _network_pairs(Y, site_weights === true ? nothing : site_weights)
     n = length(ij)
     n > 0 || throw(ArgumentError("Y has no informative pairs of species"))
     L, L0 = _likelihood_rows(f, n, grid, mus)
