@@ -1,7 +1,5 @@
 .cr <- new.env(parent = emptyenv())
 
-julia_url <- "https://github.com/EvoArt/CooccurrenceRegression.jl"
-
 #' Start Julia and load CooccurrenceRegression.jl
 #'
 #' Called by every other function in the package, so it only needs calling directly to
@@ -28,7 +26,7 @@ cr_setup <- function(project = NULL, ...) {
   JuliaCall::julia_call("Pkg.activate", normalizePath(project, winslash = "/"))
   if (!JuliaCall::julia_eval('haskey(Pkg.project().dependencies, "CooccurrenceRegression")')) {
     message("Installing CooccurrenceRegression.jl into ", project)
-    JuliaCall::julia_call("Pkg.add", url = julia_url)
+    JuliaCall::julia_call("Pkg.add", "CooccurrenceRegression")
   }
   JuliaCall::julia_eval("import CooccurrenceRegression")
   .cr$ready <- TRUE
