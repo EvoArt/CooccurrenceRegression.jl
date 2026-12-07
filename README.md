@@ -24,7 +24,7 @@ The methods are described in [Bayesian estimation of co-occurrence affinity with
 
 ```julia
 using Pkg
-Pkg.add(url="https://github.com/EvoArt/CooccurrenceRegression.jl")
+Pkg.add("CooccurrenceRegression")
 ```
 
 Julia 1.10 or later.
@@ -119,6 +119,21 @@ should find few.
 Conditioning on richness removes part of the signal if associations are themselves a cause of
 differences in richness, so whether to use site weights is a modelling decision.
 
+## Networks
+
+With many pairs, deciding each pair on its own posterior finds many associations in data that
+have none. `affinity_network` gives all pairs a spike-and-slab prior instead: with probability
+`π` a pair has no association beyond a common value `μ`, otherwise its affinity is drawn from
+`Normal(μ, σ)`, with `μ`, `σ` and `π` estimated from all pairs. An edge is a pair whose
+posterior probability of an association exceeds `threshold` (0.95).
+
+```julia
+net = affinity_network(Y; site_weights=true)
+net.μ, net.σ, net.π
+net.pairs.edge                               # 1, -1 or 0 for each pair (net.pairs.i, net.pairs.j)
+affinity_network(swap_null(Y)).pairs.edge    # should be (almost) all 0
+```
+
 ## Sampling
 
 Sampling uses NUTS from [Turing.jl](https://turinglang.org/) (load it with `using Turing` to
@@ -165,8 +180,24 @@ See the README in each folder.
 
 ## Examples
 
-`examples/beetles.jl` reproduces the dung beetle analyses from the paper and
-`examples/ants_local.jl` the local-scale ant trait analysis.
+The analyses of the paper, with their data, are in `examples/`:
+
+| Script | Data | Shows |
+|---|---|---|
+| `beetles.jl` (also `beetles.R`, `beetles.py`) | Dung beetles along an altitudinal gradient | Trait distances, an interaction, pairs within guilds (`pooled=true`) |
+| `ants_local.jl` | Ants in two reserves, with and without an invader | Site types (`strata`) |
+| `ants_global.jl` | The same species in the GABI regions | Several traits at once |
+| `ants_phylogeny.jl` | GABI regions and the ant phylogeny | Genus level; within genera, pooled and hierarchical, with a sparse distance matrix |
+| `gut_network.jl` | Human gut metagenomes, 1,040 adults | `affinity_network` with site weights; a randomised check |
+| `cystic_fibrosis.jl` | Sputum microbiome, 62 patients | A data set too small for a network |
+| `atmar_patterson.jl` | 131 published presence/absence matrices | Pairs whose maximum likelihood estimate is infinite |
+
+Run them from the package folder with the examples environment:
+
+```
+julia --project=examples -e 'using Pkg; Pkg.develop(path="."); Pkg.instantiate()'
+julia --project=examples examples/beetles.jl
+```
 
 ## Citation
 

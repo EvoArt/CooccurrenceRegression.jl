@@ -269,6 +269,10 @@ column of `Y`.
 With `pooled=true` the groups share a single set of coefficients `β[p] ~ Normal(0, beta_sd)`
 instead, so that the model is the non-hierarchical one restricted to pairs within groups.
 
+Only the blocks of each `X` within groups are read. With many species `X` can therefore be
+sparse, for example `SparseArrays.blockdiag` of the within-group matrices (each standardised
+with [`standardise`](@ref)), with the columns of `Y` ordered by group to match.
+
 By default the prevalence of a species and the number of sites `N` refer to all sites, so
 the model asks whether two species are found together more often than expected if each could
 occur anywhere. With `group_range=true` the sites considered for a group are those at which
@@ -285,12 +289,16 @@ function cooccurrence_regression(Xs::Vector,Y,g::AbstractVector,n_iter::Real=100
     length(g) == size(Y, 2) || throw(DimensionMismatch(
         "g has length $(length(g)); expected one entry for each of the $(size(Y, 2)) species (columns) of Y"))
     n_X = length(Xs)
-    X_3D = _stack(Xs, size(Y, 2))
+    S = size(Y, 2)
+    for (p, X) in enumerate(Xs)
+        size(X) == (S, S) || throw(DimensionMismatch(
+            "explanatory variable $p has size $(size(X)); expected ($S, $S) to match the $S species (columns) of Y"))
+    end
     P= []
     for group in unique(sort(g))
-        inds = g .== group
+        inds = findall(==(group), g)
         k, m, n_sample = cooccurrence_counts(Y[:,inds]; occupied_only=group_range)
-        push!(P, (X_3D[:,inds,inds], k, length(m), n_sample, m))
+        push!(P, (_stack([X[inds, inds] for X in Xs], length(inds)), k, length(m), n_sample, m))
     end
     P = identity.(P)
 

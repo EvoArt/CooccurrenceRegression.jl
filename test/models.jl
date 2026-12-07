@@ -91,3 +91,15 @@ end
     # sharing a region no longer counts as association
     @test Statistics.mean(b[:α]) < Statistics.mean(a[:α])
 end
+
+@testset "sparse within-group explanatory variable" begin
+    rng = Random.MersenneTwister(11)
+    Y = rand(rng, 30, 9) .< 0.5
+    g = repeat(["a", "b", "c"], inner=3)
+    blocks = [standardise(trait_distance(randn(rng, 3))) for _ in 1:3]
+    X = SparseArrays.blockdiag(SparseArrays.sparse.(blocks)...)
+    Random.seed!(2); a = cooccurrence_regression(Matrix(X), Y, g, 40; pooled=true)
+    Random.seed!(2); b = cooccurrence_regression(X, Y, g, 40; pooled=true)
+    @test a[Symbol("β[1]")] == b[Symbol("β[1]")]
+    @test_throws DimensionMismatch cooccurrence_regression(X[1:8, 1:8], Y, g, 40)
+end

@@ -4,7 +4,7 @@
 # 56 species in 7 sites (three transects pooled per altitude), with the functional guild and
 # mean biomass of each species.
 #
-#     julia --project examples/beetles.jl
+#     julia --project=examples examples/beetles.jl
 
 using CooccurrenceRegression, DelimitedFiles, Random
 Random.seed!(321)

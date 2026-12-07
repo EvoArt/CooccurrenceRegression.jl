@@ -5,7 +5,7 @@
 # reserves × intact/invaded). Co-occurrences are counted within site type; the regression
 # coefficients are shared.
 #
-#     julia --project examples/ants_local.jl
+#     julia --project=examples examples/ants_local.jl
 
 using CooccurrenceRegression, DelimitedFiles, Random
 Random.seed!(321)
