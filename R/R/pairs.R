@@ -78,6 +78,6 @@ swap_null <- function(Y, n_trades = NULL, seed = NULL) {
 #' @export
 site_effects <- function(Y, prior_sd = 10) {
   r <- jl("site_effects", presence(Y), prior_sd = prior_sd)
-  names(r) <- c("sites", "species", "b", "a", "D")
+  r <- tuple_list(r, c("sites", "species", "b", "a", "D"))
   r
 }

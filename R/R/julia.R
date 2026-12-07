@@ -49,3 +49,6 @@ presence <- function(Y) {
 label <- function(x) if (is.null(x)) NULL else as.character(x)
 
 trait <- function(x) if (is.numeric(x)) as.numeric(x) else as.character(x)
+
+# a Julia tuple returned by JuliaCall, as a named R list
+tuple_list <- function(r, names) setNames(lapply(seq_along(names), function(i) r[[i]]), names)

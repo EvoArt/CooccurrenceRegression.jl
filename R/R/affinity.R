@@ -52,7 +52,7 @@ affinity_map <- function(k, m_i, m_j, N, prior_sd = 3) {
 #' @export
 affinity_posterior <- function(k, m_i, m_j, N, prior_sd = 4, level = 0.95, npoints = 1001) {
   r <- jl("posterior", k, m_i, m_j, N, prior_sd = prior_sd, level = level, npoints = npoints)
-  names(r) <- c("median", "mean", "lower", "upper", "pd", "p_positive")
+  r <- tuple_list(r, c("median", "mean", "lower", "upper", "pd", "p_positive"))
   as.data.frame(r)
 }
 
@@ -79,7 +79,7 @@ pairwise_affinity <- function(Y, prior_sd = 4, level = 0.95, site_weights = FALS
   if (!is.logical(site_weights)) site_weights <- as.numeric(site_weights)
   r <- jl("pairwise", P, prior_sd = prior_sd, level = level, site_weights = site_weights,
           metric = metric)
-  names(r) <- c("median", "lower", "upper", "pd", "p_positive")
+  r <- tuple_list(r, c("median", "lower", "upper", "pd", "p_positive"))
   lapply(r, function(x) {
     dimnames(x) <- list(colnames(P), colnames(P))
     x
