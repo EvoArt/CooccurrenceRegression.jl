@@ -6,7 +6,7 @@ using Turing
 # Re-export only the chain summaries, not all of Turing and Distributions, whose names
 # (Categorical, scale!, nsamples, setprogress!, ...) clash with Makie and other packages.
 @reexport using MCMCChains: describe, summarystats, Chains
-import ADTypes, ChainRulesCore, Distributions, ForwardDiff, MCMCChains, Mooncake, Random, Statistics
+import ADTypes, ChainRulesCore, Distributions, ForwardDiff, LinearAlgebra, MCMCChains, Mooncake, Random, Statistics
 include("fnch.jl")
 include("site_weights.jl")
 include("jaccard.jl")
@@ -17,8 +17,9 @@ include("distances.jl")
 include("null.jl")
 include("network.jl")
 include("models.jl")
+include("sandwich.jl")
 include("interop.jl")
-export cooccurrence_regression, default_adtype
+export cooccurrence_regression, default_adtype, sandwich_adjust
 export fnch_logpdf, fnch_logpdf_and_gradient, fnch_mean, LogOddsFNCH
 export cooccurrence_counts, affinity_mle, affinity_map, affinity_posterior, pairwise_affinity
 export trait_distance, gower_distance, standardise

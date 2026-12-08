@@ -189,6 +189,11 @@ the order the explanatory variables were given) and `λ[i]` (in the order of the
   appear as affinity. Known site effects can be given instead as a vector, one per row of `Y`.
   Cannot be combined with `strata`.
 - `drop_lambda=false`: if `true`, the species effects are left out of the returned chain.
+- `sandwich=false`: if `true`, the draws are adjusted with [`sandwich_adjust`](@ref) (using
+  `sandwich_B` site resamples and the random number generator `rng`) before they are returned.
+  The posterior of the dyadic model is otherwise too narrow when the dependence between pairs
+  that share species or sites lines up with the explanatory variables. Not available with
+  `strata` or `site_weights`.
 
 # Example
 ```julia
@@ -199,8 +204,11 @@ X = abs.(t .- t')                      # pairwise trait distance
 chn = cooccurrence_regression(X, Y)
 ```
 """
-function cooccurrence_regression(Xs::Vector,Y,n_iter::Real=1000;drop_lambda=false,alpha_sd =4.0,beta_sd = 1.0,lambda_sd =1.0,n_adapts=100,delta=0.65,adtype=nothing,strata=nothing,site_weights=false,metric=:affinity)
+function cooccurrence_regression(Xs::Vector,Y,n_iter::Real=1000;drop_lambda=false,alpha_sd =4.0,beta_sd = 1.0,lambda_sd =1.0,n_adapts=100,delta=0.65,adtype=nothing,strata=nothing,site_weights=false,metric=:affinity,
+                                 sandwich=false,sandwich_B=1000,rng=Random.default_rng())
     lik = _likelihood(metric)
+    sandwich && (strata !== nothing || site_weights !== false) &&
+        throw(ArgumentError("sandwich is not available with strata or site_weights"))
     if site_weights !== false
         metric === :affinity || throw(ArgumentError("site_weights is only available with metric = :affinity"))
         strata === nothing || throw(ArgumentError("site_weights and strata cannot be combined"))
@@ -235,7 +243,10 @@ function cooccurrence_regression(Xs::Vector,Y,n_iter::Real=1000;drop_lambda=fals
 
     inference_model = regression(X_3D, k, n_obs, n_sample, m; priors =[alpha_sd,beta_sd,lambda_sd], lik)
     adtype = something(adtype, default_adtype(1 + n_X + n_obs))
-    chn = Turing.sample(inference_model, NUTS(n_adapts,delta; adtype=adtype),n_iter; chain_type=MCMCChains.Chains)
+    chn = Turing.sample(rng, inference_model, NUTS(n_adapts,delta; adtype=adtype),n_iter; chain_type=MCMCChains.Chains)
+    if sandwich
+        chn = sandwich_adjust(chn, Xs, Y; B=sandwich_B, rng, metric, alpha_sd, beta_sd, lambda_sd)
+    end
 
     drop_lambda ? _drop_lambda(chn) : chn
 end

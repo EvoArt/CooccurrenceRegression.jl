@@ -1,4 +1,4 @@
-using CooccurrenceRegression, Random, SparseArrays, Statistics
+using CooccurrenceRegression, LinearAlgebra, Random, SparseArrays, Statistics
 using Test
 using Turing
 import ADTypes, ChainRulesCore, DifferentiationInterface, ForwardDiff, Mooncake
@@ -9,4 +9,5 @@ include("site_weights.jl")
 include("network.jl")
 include("jaccard.jl")
 include("models.jl")
+include("sandwich.jl")
 include("interop.jl")
