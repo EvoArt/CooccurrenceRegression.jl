@@ -13,6 +13,7 @@ MCMCChains = "c7f686f2-ff18-58e9-bc7b-31028e88f75d"
 Mooncake = "da2b9cff-9c12-43a0-ae48-6db2b0edb7d6"
 Random = "9a3f8284-a2c9-5f02-9a11-845980a1fd5c"
 Reexport = "189a3867-3050-52da-a836-e630ba90ab69"
+SparseArrays = "2f01184e-e22b-5df5-ae63-d93ebab69eaf"
 Statistics = "10745b16-79ce-11e8-11f9-7d13ad32a3b2"
 Turing = "fce5fe82-541a-59a6-adf8-730c64b5f9a0"
 
@@ -26,14 +27,14 @@ MCMCChains = "6, 7, 8"
 Mooncake = "0.3 - 0.5"
 Random = "1"
 Reexport = "1.0 - 2.0"
+SparseArrays = "1"
 Statistics = "1"
 Turing = "0.30 - 0.50"
 julia = "1.10.4"
 
 [extras]
 DifferentiationInterface = "a0c0ee7d-e4b9-4e03-894e-1c5f64a51d63"
-SparseArrays = "2f01184e-e22b-5df5-ae63-d93ebab69eaf"
 Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
 
 [targets]
-test = ["DifferentiationInterface", "SparseArrays", "Test"]
+test = ["DifferentiationInterface", "Test"]

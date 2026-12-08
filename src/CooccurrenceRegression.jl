@@ -6,7 +6,7 @@ using Turing
 # Re-export only the chain summaries, not all of Turing and Distributions, whose names
 # (Categorical, scale!, nsamples, setprogress!, ...) clash with Makie and other packages.
 @reexport using MCMCChains: describe, summarystats, Chains
-import ADTypes, ChainRulesCore, Distributions, ForwardDiff, LinearAlgebra, MCMCChains, Mooncake, Random, Statistics
+import ADTypes, ChainRulesCore, Distributions, ForwardDiff, LinearAlgebra, MCMCChains, Mooncake, Random, SparseArrays, Statistics
 include("fnch.jl")
 include("site_weights.jl")
 include("jaccard.jl")
