@@ -49,9 +49,22 @@
         @test A ≈ A'
     end
 
-    # the adjusted coefficients have the target covariance; means and λ are unchanged
+    # inflation relative to the model-based covariance
+    Σt = [2.0 0.3; 0.3 1.0]
+    At = [1.0 0.2; 0.2 0.5]
+    Ω, λ = CR._inflation(Σt, At, At)
+    @test Ω ≈ I(2) atol = 1e-10
+    @test λ ≈ [1.0, 1.0]
+    Ω, _ = CR._inflation(Σt, At, 0.5 .* At)                       # widen_only: no narrowing
+    @test Ω ≈ I(2) atol = 1e-10
+    Ω, _ = CR._inflation(Σt, At, 0.5 .* At; widen_only=false)
+    @test Ω * Σt * Ω' ≈ 0.5 .* Σt
+    Ω, _ = CR._inflation(Σt, At, 4 .* At)
+    @test Ω * Σt * Ω' ≈ 4 .* Σt
+
+    # the adjusted draws: means and λ unchanged, coefficients moved by the inflation
     chn = cooccurrence_regression(Xs, Y, 300; n_adapts=100)
-    adj = sandwich_adjust(chn, Xs, Y; B=200, rng=Random.Xoshiro(1))
+    adj = sandwich_adjust(chn, Xs, Y)
     @test names(adj) == names(chn)
     @test adj[:lp] == chn[:lp]
     λn = [Symbol("λ[$i]") for i in 1:S]
@@ -59,20 +72,29 @@
     pn = [Symbol("α"), Symbol("β[1]"), Symbol("β[2]")]
     @test vec(mean(Array(adj[pn]); dims=1)) ≈ vec(mean(Array(chn[pn]); dims=1))
     d = CR._design_basic(Xs, Y, sds...)
+    lg = fnch_logpdf_and_gradient
     θ̄ = vec(mean(Array(chn[d.names]); dims=1))
-    W = Matrix(CR._precision(d, P, d.classes, θ̄, fnch_logpdf_and_gradient)) \ Matrix(1.0I, CR._nparams(d), 3)
-    r = Random.Xoshiro(1)
-    u = reduce(hcat, [W' * CR._score(d, P, CR._resample(r, d.classes), θ̄, fnch_logpdf_and_gradient) for _ in 1:200])
-    V = cov(u; dims=2) + W' * Diagonal(1 ./ d.prior_sd .^ 2) * W
-    @test cov(Array(adj[pn[2:3]])) ≈ V[2:3, 2:3] rtol = 1e-6
-    @test var(vec(adj[:α])) ≈ V[1, 1] rtol = 1e-6
+    W = Matrix(CR._precision(d, P, d.classes, θ̄, lg)) \ Matrix(1.0I, CR._nparams(d), 3)
+    V = CR._score_variance(d, P, θ̄, lg, W, :jackknife, 0, nothing) + W' * Diagonal(1 ./ d.prior_sd .^ 2) * W
+    Σβ = cov(Array(chn[pn[2:3]]))
+    Ωβ, _ = CR._inflation(Σβ, W[2:3, 2:3], V[2:3, 2:3])
+    @test cov(Array(adj[pn[2:3]])) ≈ Ωβ * Σβ * Ωβ' rtol = 1e-8
+    @test adj.info.sandwich.method === :jackknife
+    @test all(adj.info.sandwich.sd_ratio .>= 1 - 1e-10)
+    @test length(adj.info.sandwich.inflation_eigenvalues) == 2
+    # jackknife deletes each site once
+    @test adj.info.sandwich.sites == [N]
+    b = sandwich_adjust(chn, Xs, Y; method=:bootstrap, B=100, rng=Random.Xoshiro(1), widen_only=false)
+    @test b.info.sandwich.method === :bootstrap
+    @test_throws ArgumentError sandwich_adjust(chn, Xs, Y; method=:other)
 
     # through the keyword, for each supported model
-    c = cooccurrence_regression(X, Y, 100; sandwich=true, sandwich_B=50, drop_lambda=true)
+    c = cooccurrence_regression(X, Y, 100; sandwich=true, drop_lambda=true)
     @test sort(string.(names(c, :parameters))) == ["α", "β[1]"]
-    c = cooccurrence_regression(X, Y, 100; strata, sandwich=true, sandwich_B=50)
+    c = cooccurrence_regression(X, Y, 100; strata, sandwich=true)
+    @test c.info.sandwich.sites == [N ÷ 2, N ÷ 2]
     @test all(isfinite, c[Symbol("β[1]")])
-    c = cooccurrence_regression(X, Y, g, 100; pooled=true, group_range=true, sandwich=true, sandwich_B=50)
+    c = cooccurrence_regression(X, Y, g, 100; pooled=true, group_range=true, sandwich=true, sandwich_method=:bootstrap, sandwich_B=50)
     @test all(isfinite, c[Symbol("β[1]")])
     @test_throws ArgumentError cooccurrence_regression(X, Y, g, 10; sandwich=true)
     @test_throws ArgumentError cooccurrence_regression(X, Y, 10; sandwich=true, site_weights=true)

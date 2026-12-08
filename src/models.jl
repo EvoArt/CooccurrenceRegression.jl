@@ -189,8 +189,10 @@ the order the explanatory variables were given) and `λ[i]` (in the order of the
   appear as affinity. Known site effects can be given instead as a vector, one per row of `Y`.
   Cannot be combined with `strata`.
 - `drop_lambda=false`: if `true`, the species effects are left out of the returned chain.
-- `sandwich=false`: if `true`, the draws are adjusted with [`sandwich_adjust`](@ref) (using
-  `sandwich_B` site resamples and the random number generator `rng`) before they are returned.
+- `sandwich=false`: if `true`, the draws are adjusted with [`sandwich_adjust`](@ref) before
+  they are returned, with `method=sandwich_method` (`:jackknife`, the default, or
+  `:bootstrap` with `sandwich_B` resamples) and `widen_only=sandwich_widen_only` (default
+  `true`).
   The posterior of the dyadic model is otherwise too narrow when the dependence between pairs
   that share species or sites lines up with the explanatory variables. Not available with
   `site_weights`.
@@ -205,7 +207,7 @@ chn = cooccurrence_regression(X, Y)
 ```
 """
 function cooccurrence_regression(Xs::Vector,Y,n_iter::Real=1000;drop_lambda=false,alpha_sd =4.0,beta_sd = 1.0,lambda_sd =1.0,n_adapts=100,delta=0.65,adtype=nothing,strata=nothing,site_weights=false,metric=:affinity,
-                                 sandwich=false,sandwich_B=1000,rng=Random.default_rng())
+                                 sandwich=false,sandwich_method=:jackknife,sandwich_widen_only=true,sandwich_B=1000,rng=Random.default_rng())
     lik = _likelihood(metric)
     sandwich && site_weights !== false && throw(ArgumentError("sandwich is not available with site_weights"))
     if site_weights !== false
@@ -234,7 +236,7 @@ function cooccurrence_regression(Xs::Vector,Y,n_iter::Real=1000;drop_lambda=fals
         adtype = something(adtype, default_adtype(length(P) * (1 + n_obs) + n_X))
         chn = Turing.sample(rng, inference_model, NUTS(n_adapts,delta; adtype=adtype),n_iter; chain_type=MCMCChains.Chains)
         if sandwich
-            chn = sandwich_adjust(chn, Xs, Y; strata, B=sandwich_B, rng, metric, alpha_sd, beta_sd, lambda_sd)
+            chn = sandwich_adjust(chn, Xs, Y; strata, method=sandwich_method, widen_only=sandwich_widen_only, B=sandwich_B, rng, metric, alpha_sd, beta_sd, lambda_sd)
         end
         return drop_lambda ? _drop_lambda(chn) : chn
     end
@@ -247,7 +249,7 @@ function cooccurrence_regression(Xs::Vector,Y,n_iter::Real=1000;drop_lambda=fals
     adtype = something(adtype, default_adtype(1 + n_X + n_obs))
     chn = Turing.sample(rng, inference_model, NUTS(n_adapts,delta; adtype=adtype),n_iter; chain_type=MCMCChains.Chains)
     if sandwich
-        chn = sandwich_adjust(chn, Xs, Y; B=sandwich_B, rng, metric, alpha_sd, beta_sd, lambda_sd)
+        chn = sandwich_adjust(chn, Xs, Y; method=sandwich_method, widen_only=sandwich_widen_only, B=sandwich_B, rng, metric, alpha_sd, beta_sd, lambda_sd)
     end
 
     drop_lambda ? _drop_lambda(chn) : chn
@@ -299,7 +301,7 @@ for the pooled model only.
 """
 function cooccurrence_regression(Xs::Vector,Y,g::AbstractVector,n_iter::Real=1000;drop_lambda=false,alpha_sd =4.0,lambda_sd =1.0,
                                 mu_sd =1.0,sigma_params=(2.0,0.1),pooled=false,beta_sd=1.0,group_range=false,n_adapts=100,delta=0.65,adtype=nothing,metric=:affinity,
-                                sandwich=false,sandwich_B=1000,rng=Random.default_rng())
+                                sandwich=false,sandwich_method=:jackknife,sandwich_widen_only=true,sandwich_B=1000,rng=Random.default_rng())
     lik = _likelihood(metric)
     sandwich && !pooled && throw(ArgumentError("sandwich is only available for the pooled model (pooled=true)"))
     length(g) == size(Y, 2) || throw(DimensionMismatch(
@@ -328,7 +330,7 @@ function cooccurrence_regression(Xs::Vector,Y,g::AbstractVector,n_iter::Real=100
     adtype = something(adtype, default_adtype(n_params))
     chn = Turing.sample(rng, inference_model, NUTS(n_adapts,delta; adtype=adtype),n_iter; chain_type=MCMCChains.Chains)
     if sandwich
-        chn = sandwich_adjust(chn, Xs, Y, g; group_range, B=sandwich_B, rng, metric, alpha_sd, beta_sd, lambda_sd)
+        chn = sandwich_adjust(chn, Xs, Y, g; group_range, method=sandwich_method, widen_only=sandwich_widen_only, B=sandwich_B, rng, metric, alpha_sd, beta_sd, lambda_sd)
     end
 
     drop_lambda ? _drop_lambda(chn) : chn

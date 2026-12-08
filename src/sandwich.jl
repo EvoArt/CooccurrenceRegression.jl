@@ -77,10 +77,11 @@ function _eta(b::_Block, θ, βpos, i, j)
     return η
 end
 
-# Gradient of the composite log likelihood at θ.
-function _score(d::_Design, P, rows, θ, lg)
+# Gradient of the composite log likelihood at θ (only the blocks of site class `cls`, if given).
+function _score(d::_Design, P, rows, θ, lg; cls=nothing)
     s = zeros(_nparams(d))
     for b in d.blocks
+        cls === nothing || b.cls == cls || continue
         K, m, N = _block_counts(P, b, rows)
         for j in 1:length(m)-1, i in j+1:length(m)
             (0 < m[i] < N && 0 < m[j] < N) || continue
@@ -140,7 +141,49 @@ function _resample(rng, classes)
     return [c[rand(rng, 1:length(c), length(c))] for c in classes]
 end
 
-function _adjust(chn::MCMCChains.Chains, d::_Design, Y, B, rng, lg)
+# Variance of Wᵀ s over sites: stratified delete-one-site jackknife, or bootstrap within classes.
+function _score_variance(d::_Design, P, θ, lg, W, method, B, rng)
+    nF = size(W, 2)
+    if method === :jackknife
+        V = zeros(nF, nF)
+        for (l, cl) in enumerate(d.classes)
+            n = length(cl)
+            n > 1 || continue
+            U = Matrix{Float64}(undef, nF, n)
+            for k in 1:n
+                rows = copy(d.classes)
+                rows[l] = deleteat!(copy(cl), k)
+                U[:, k] = transpose(W) * _score(d, P, rows, θ, lg; cls=l)
+            end
+            Uc = U .- Statistics.mean(U; dims=2)
+            V .+= (n - 1) / n .* (Uc * transpose(Uc))
+        end
+        return V
+    elseif method === :bootstrap
+        u = Matrix{Float64}(undef, nF, B)
+        for b in 1:B
+            u[:, b] = transpose(W) * _score(d, P, _resample(rng, d.classes), θ, lg)
+        end
+        return Statistics.cov(u; dims=2)
+    end
+    throw(ArgumentError("method must be :jackknife or :bootstrap, got $(repr(method))"))
+end
+
+# Ω such that Ω Σ Ωᵀ = L_Σ Q Λ Qᵀ L_Σᵀ, where Q Λ Qᵀ is the eigendecomposition of the inflation
+# R = L_A⁻¹ V L_A⁻ᵀ of the sandwich covariance V relative to the model-based covariance A⁻¹
+# (L_A, L_Σ Cholesky factors of A⁻¹ and of the posterior covariance Σ). Λ is floored at 1 with
+# widen_only.
+function _inflation(Σ, Ainv, V; widen_only=true)
+    LA = LinearAlgebra.cholesky(LinearAlgebra.Symmetric(Ainv)).L
+    R = LinearAlgebra.Symmetric(LA \ V / transpose(LA))
+    λ, Q = LinearAlgebra.eigen(R)
+    Λ = widen_only ? max.(λ, 1.0) : max.(λ, 0.0)
+    LΣ = LinearAlgebra.cholesky(LinearAlgebra.Symmetric(Σ)).L
+    Ω = LΣ * Q * LinearAlgebra.Diagonal(sqrt.(Λ)) * transpose(Q) / LΣ
+    return Ω, λ
+end
+
+function _adjust(chn::MCMCChains.Chains, d::_Design, Y, lg; method=:jackknife, B=1000, rng=Random.default_rng(), widen_only=true)
     allnames = names(chn)
     lookup(n) = something(findfirst(==(n), allnames), findfirst(==(Symbol(replace(string(n), " " => ""))), allnames), 0)
     idx = lookup.(d.names)
@@ -158,31 +201,35 @@ function _adjust(chn::MCMCChains.Chains, d::_Design, Y, B, rng, lg)
         E[f, c] = 1.0
     end
     W = LinearAlgebra.cholesky(LinearAlgebra.Symmetric(A)) \ E
-    u = Matrix{Float64}(undef, length(F), B)
-    for b in 1:B
-        u[:, b] = transpose(W) * _score(d, P, _resample(rng, d.classes), θ̄, lg)
-    end
-    Vadj = LinearAlgebra.Symmetric(Statistics.cov(u; dims=2) + transpose(W) * LinearAlgebra.Diagonal(1 ./ d.prior_sd .^ 2) * W)
+    Ainv = W[F, :]
+    V = _score_variance(d, P, θ̄, lg, W, method, B, rng) + transpose(W) * LinearAlgebra.Diagonal(1 ./ d.prior_sd .^ 2) * W
     # the coefficients together; each intercept on its own, so that a poorly mixed intercept
     # does not leak into the coefficients
     nα = length(F) - length(d.βpos)
+    ratio = fill(NaN, length(F))                  # adjusted / model-based standard deviation
+    eig = Float64[]
     for G in [[[f] for f in 1:nα]; [collect(nα+1:length(F))]]
         isempty(G) && continue
         pos = F[G]
-        Σg = LinearAlgebra.Symmetric(Statistics.cov(D[:, pos]; dims=1))
-        Ω = LinearAlgebra.cholesky(LinearAlgebra.Symmetric(Vadj[G, G])).L / LinearAlgebra.cholesky(Σg).L
+        Σg = Statistics.cov(D[:, pos]; dims=1)
+        Ω, λ = _inflation(Σg, Ainv[G, G], V[G, G]; widen_only)
+        G[end] > nα && (eig = λ)
+        ratio[G] = sqrt.(LinearAlgebra.diag(Ω * Σg * transpose(Ω)) ./ LinearAlgebra.diag(Σg))
         θg = θ̄[pos]
         for c in axes(vals, 3)
             x = Float64.(vals[:, idx[pos], c])
             vals[:, idx[pos], c] .= (x .- θg') * transpose(Ω) .+ θg'
         end
     end
-    return adjusted
+    info = (method=method, sites=length.(d.classes), widen_only=widen_only, parameters=d.names[F],
+            sd_ratio=ratio, inflation_eigenvalues=eig)
+    @info "sandwich adjustment ($method, sites per class $(info.sites), widen_only=$widen_only)" parameters = info.parameters sd_ratio = round.(ratio; digits=3) inflation_eigenvalues = round.(eig; digits=3)
+    return MCMCChains.setinfo(adjusted, merge(adjusted.info, (sandwich=info,)))
 end
 
 """
-    sandwich_adjust(chn, Xs, Y; strata=nothing, B=1000, rng=Random.default_rng(), metric=:affinity,
-                    alpha_sd=4.0, beta_sd=1.0, lambda_sd=1.0)
+    sandwich_adjust(chn, Xs, Y; strata=nothing, method=:jackknife, widen_only=true, B=1000,
+                    rng=Random.default_rng(), metric=:affinity, alpha_sd=4.0, beta_sd=1.0, lambda_sd=1.0)
     sandwich_adjust(chn, Xs, Y, g; group_range=false, kwargs...)
 
 Widen the posterior of the intercepts and coefficients of a dyadic regression
@@ -194,23 +241,31 @@ count were independent. It is not: the counts of pairs that share a species come
 presence vector, and all counts come from the same sites. The species effects `λ` describe
 part of the mean, not this sampling dependence. The posterior is then too narrow, most of all
 when the dependence lines up with the explanatory variables. Sites are the independent units,
-so the variance of the composite score is estimated by resampling them.
+so the variance of the composite score is estimated over sites.
 
 Let `θ̄` be the posterior mean of all parameters, `A` the negative Hessian of the composite log
 likelihood at `θ̄` plus the prior precision `H₀`, and `F` the intercepts and coefficients. With
-`W = A⁻¹ E_F` (the columns of `A⁻¹` for `F`) and `s*` the composite score at `θ̄` for a set of
-sites drawn with replacement from the rows of `Y` (within site types, with `strata`), the
-draws of `F` are moved to `θ̄_F + Ω (θ_F - θ̄_F)`, with `Ω` chosen so that their covariance
-becomes
+`W = A⁻¹ E_F` (the columns of `A⁻¹` for `F`) and `s` the composite score at `θ̄`, the sandwich
+covariance of `F` is
 
-    Var(Wᵀ s*) + Wᵀ H₀ W,
+    V = Var(Wᵀ s) + Wᵀ H₀ W,
 
-estimated from `B` resamples. The coefficients are moved together and each intercept on its
-own, so the covariance between intercepts and coefficients is not adjusted. This is the
-posterior covariance again when the composite
-likelihood is the true likelihood, and otherwise the Bayesian form of the sandwich (Godambe)
-covariance of composite likelihood estimators (Ribatet, Cooley & Davison 2012; Shaby 2014).
-Means are unchanged. The species effects `λ` are left as they are.
+with `Var` over sites: by default a delete-one-site jackknife (within site types, with
+`strata`), or with `method=:bootstrap` from `B` sets of sites drawn with replacement. `V`
+equals `(A⁻¹)_FF` when the composite likelihood is the true likelihood, and is otherwise the
+Bayesian form of the sandwich (Godambe) covariance of composite likelihood estimators
+(Ribatet, Cooley & Davison 2012; Shaby 2014). The inflation `R = L⁻¹ V L⁻ᵀ`, with `L` the
+Cholesky factor of `(A⁻¹)_FF`, is applied to the posterior draws: they are moved to
+`θ̄_F + Ω (θ_F - θ̄_F)` so that their covariance becomes `L_Σ R L_Σᵀ`, with `L_Σ` the Cholesky
+factor of their own covariance. With `widen_only=true` the eigenvalues of `R` are first raised
+to at least 1, so no interval is made narrower than the model's: with few sites the estimate of
+`V` is poor, and in simulations an unrestricted adjustment lost coverage when the dependence
+did not line up with the explanatory variables. Means are unchanged. The coefficients are
+moved together and each intercept on its own; the species effects `λ` are left as they are.
+
+The method, the number of sites, the ratio of adjusted to unadjusted posterior standard
+deviation of each parameter in `F` and the eigenvalues of `R` for the coefficients are logged
+and stored in the chain's `info.sandwich`.
 
 `chn` must come from [`cooccurrence_regression`](@ref) fitted to the same data, with the same
 `strata`, `metric` and prior standard deviations, and must still hold `λ` (adjust before
@@ -219,21 +274,22 @@ within-group model (`pooled=true`, with the same `g` and `group_range`); the hie
 model and the site-weighted likelihood are not supported. Returns a chain with the same
 parameters and sampler statistics.
 """
-function sandwich_adjust(chn::MCMCChains.Chains, Xs::Vector, Y; strata=nothing, B::Integer=1000, rng=Random.default_rng(),
-                         metric=:affinity, alpha_sd=4.0, beta_sd=1.0, lambda_sd=1.0)
+function sandwich_adjust(chn::MCMCChains.Chains, Xs::Vector, Y; strata=nothing, method=:jackknife, widen_only=true,
+                         B::Integer=1000, rng=Random.default_rng(), metric=:affinity, alpha_sd=4.0, beta_sd=1.0, lambda_sd=1.0)
     lg = _likelihood_gradient(metric)
     d = strata === nothing ? _design_basic(Xs, Y, alpha_sd, beta_sd, lambda_sd) :
         _design_strata(Xs, Y, strata, alpha_sd, beta_sd, lambda_sd)
-    return _adjust(chn, d, Y, B, rng, lg)
+    return _adjust(chn, d, Y, lg; method, B, rng, widen_only)
 end
 
-function sandwich_adjust(chn::MCMCChains.Chains, Xs::Vector, Y, g::AbstractVector; group_range=false, B::Integer=1000,
-                         rng=Random.default_rng(), metric=:affinity, alpha_sd=4.0, beta_sd=1.0, lambda_sd=1.0)
+function sandwich_adjust(chn::MCMCChains.Chains, Xs::Vector, Y, g::AbstractVector; group_range=false, method=:jackknife,
+                         widen_only=true, B::Integer=1000, rng=Random.default_rng(), metric=:affinity,
+                         alpha_sd=4.0, beta_sd=1.0, lambda_sd=1.0)
     Symbol("βμ[1]") in names(chn) && throw(ArgumentError(
         "sandwich_adjust is not available for the hierarchical model; fit with pooled=true"))
     lg = _likelihood_gradient(metric)
     d = _design_pooled(Xs, Y, g, group_range, alpha_sd, beta_sd, lambda_sd)
-    return _adjust(chn, d, Y, B, rng, lg)
+    return _adjust(chn, d, Y, lg; method, B, rng, widen_only)
 end
 
 sandwich_adjust(chn::MCMCChains.Chains, X::AbstractMatrix, Y; kwargs...) = sandwich_adjust(chn, [X], Y; kwargs...)
