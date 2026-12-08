@@ -3,7 +3,7 @@
 # or one per genus drawn from a common distribution (hierarchical). Distances are from the
 # maximum clade credibility tree, standardised over all pairs of genera or within each genus.
 #
-# The species-level data are a subset of genera, to keep the example small. Within-genus
+# The species-level data are 20 genera of 10 to 60 species, to keep the example small. Within-genus
 # distances are given pair by pair and assembled into one sparse matrix, which is how the full
 # data set (about 14,000 species) is fitted.
 #
