@@ -44,7 +44,7 @@ Y = rand(Bool, 30, 12)                      # 30 sites, 12 species
 
 K, m, N = cooccurrence_counts(Y)            # co-occurrence counts, prevalences, number of sites
 
-affinity_mle(K[2, 1], m[2], m[1], N)        # maximum likelihood; ±Inf at the extremes
+affinity_mle(K[2, 1], m[2], m[1], N)        # maximum likelihood, capped as in Mainali et al.
 affinity_map(K[2, 1], m[2], m[1], N)        # maximum a posteriori; always finite
 affinity_posterior(K[2, 1], m[2], m[1], N)  # (median, mean, lower, upper, pd)
 

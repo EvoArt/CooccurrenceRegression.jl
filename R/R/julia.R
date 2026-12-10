@@ -26,9 +26,11 @@ cr_setup <- function(project = NULL, ...) {
   JuliaCall::julia_call("Pkg.activate", normalizePath(project, winslash = "/"))
   if (!JuliaCall::julia_eval('haskey(Pkg.project().dependencies, "CooccurrenceRegression")')) {
     message("Installing CooccurrenceRegression.jl into ", project)
-    JuliaCall::julia_call("Pkg.add", "CooccurrenceRegression")
+    JuliaCall::julia_eval('Pkg.add(Pkg.PackageSpec(name = "CooccurrenceRegression", version = "0.2"))')
   }
   JuliaCall::julia_eval("import CooccurrenceRegression")
+  if (JuliaCall::julia_eval('pkgversion(CooccurrenceRegression) < v"0.2"'))
+    warning("CooccurrenceRegression.jl is older than 0.2; update it in ", project)
   .cr$ready <- TRUE
   invisible(TRUE)
 }

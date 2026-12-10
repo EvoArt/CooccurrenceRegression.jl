@@ -140,7 +140,7 @@ end
         X = rand(rng, 1:N)
         mA = X == N ? X : rand(rng, X:N)
         mB = mA == N ? X : rand(rng, X:(X + (N - mA)))
-        a = affinity_mle(X, mA, mB, N)
+        a = affinity_mle(X, mA, mB, N; cap=Inf)
         p = affinity_posterior(X, mA, mB, N)
         isfinite(a) && (worst = max(worst, abs(fnch_mean(mA, mB, N, a) - X)))
         @test p.lower <= p.median <= p.upper

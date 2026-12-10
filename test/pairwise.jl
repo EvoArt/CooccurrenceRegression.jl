@@ -12,12 +12,30 @@
 
     @testset "maximum likelihood" begin
         for (k, mi, mj, N) in ((3, 5, 9, 12), (4, 20, 31, 62), (10, 15, 15, 30), (1, 2, 29, 30))
-            @test fnch_mean(mi, mj, N, affinity_mle(k, mi, mj, N)) ≈ k atol = 1e-8
+            @test fnch_mean(mi, mj, N, affinity_mle(k, mi, mj, N; cap=Inf)) ≈ k atol = 1e-8
         end
-        @test affinity_mle(5, 5, 9, 12) == Inf
-        @test affinity_mle(2, 5, 9, 12) == -Inf
+        @test affinity_mle(5, 5, 9, 12; cap=Inf) == Inf
+        @test affinity_mle(2, 5, 9, 12; cap=Inf) == -Inf
+        @test affinity_mle(5, 5, 9, 12) == log(2 * 12^2)
+        @test affinity_mle(2, 5, 9, 12) == -log(2 * 12^2)
+        @test affinity_mle(5, 5, 9, 200) == 10
+        @test affinity_mle(5, 5, 9, 12; cap=3) == 3
+        @test affinity_mle(3, 5, 9, 12; cap=1e-6) == 1e-6
         @test isnan(affinity_mle(0, 0, 9, 12))
         @test_throws ArgumentError affinity_mle(6, 5, 9, 12)
+        @test_throws ArgumentError affinity_mle(3, 5, 9, 12; cap=0)
+    end
+
+    @testset "agrees with CooccurrenceAffinity" begin
+        # ML.Alpha(k, c(m_i, m_j, N))$est from CooccurrenceAffinity 2.0.0
+        for (k, mi, mj, N, est) in ((1, 5, 5, 62, 1.16880133973843), (1, 5, 1, 62, 8.94741595065013),
+                                    (1, 15, 5, 62, -0.260122202202256), (4, 5, 5, 12, 2.7722654967627),
+                                    (0, 25, 1, 62, -8.94741595065013), (6, 15, 10, 62, 1.92606070956457),
+                                    (2, 5, 10, 62, 1.37466221702252), (0, 1, 5, 12, -5.66296048013595),
+                                    (24, 25, 29, 62, 4.88354245051373), (3, 15, 5, 30, 0.469393922949879),
+                                    (4, 5, 29, 30, -7.49554194388426))
+            @test affinity_mle(k, mi, mj, N) ≈ est atol = 1e-3
+        end
     end
 
     @testset "maximum a posteriori" begin

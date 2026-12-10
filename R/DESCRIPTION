@@ -1,6 +1,6 @@
 Package: CooccurrenceRegression
 Title: Bayesian Estimation of Co-Occurrence Affinity with Dyadic Regression
-Version: 0.0.2
+Version: 0.1.0
 Authors@R: person("Arthur", "Newbury", email = "a.r.newbury@exeter.ac.uk", role = c("aut", "cre"))
 Description: R interface to the Julia package CooccurrenceRegression.jl. Estimates the
     affinity (log odds ratio of Fisher's noncentral hypergeometric distribution) of pairs of

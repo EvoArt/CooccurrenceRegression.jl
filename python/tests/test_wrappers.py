@@ -13,10 +13,11 @@ def test_counts_and_pairs():
     assert N == 20
     assert (m.to_numpy() == Y.sum(axis=0).to_numpy()).all()
     assert K.loc["sp1", "sp2"] == (Y["sp1"] & Y["sp2"]).sum()
-    a = cr.affinity_mle(K.iloc[0, 1], m.iloc[0], m.iloc[1], N)
+    a = cr.affinity_mle(K.iloc[0, 1], m.iloc[0], m.iloc[1], N, cap=np.inf)
     assert isinstance(a, float)
     assert cr.fnch_mean(m.iloc[0], m.iloc[1], N, a) == pytest.approx(K.iloc[0, 1], abs=1e-8)
-    assert cr.affinity_mle(5, 5, 9, 12) == np.inf
+    assert cr.affinity_mle(5, 5, 9, 12, cap=np.inf) == np.inf
+    assert cr.affinity_mle(5, 5, 9, 12) == pytest.approx(np.log(2 * 12**2))
     assert cr.affinity_map([2, 3, 4], 5, 9, 12).shape == (3,)
     post = cr.affinity_posterior(3, 5, 9, 12)
     assert list(post.columns) == ["median", "mean", "lower", "upper", "pd", "p_positive"]

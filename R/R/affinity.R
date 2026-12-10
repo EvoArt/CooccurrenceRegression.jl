@@ -22,14 +22,17 @@ cooccurrence_counts <- function(Y, occupied_only = FALSE) {
 #' of `N` sites and co-occur at `k` of them. The arguments are recycled, so several pairs
 #' can be estimated in one call.
 #'
-#' `affinity_mle()` is the maximum likelihood estimate, which is infinite when `k` is the
-#' largest or smallest value possible. `affinity_map()` is the maximum a posteriori estimate
+#' `affinity_mle()` is the maximum likelihood estimate. It is infinite when `k` is the
+#' largest or smallest value possible, and, as in `CooccurrenceAffinity::ML.Alpha()`, is
+#' limited to `[-cap, cap]`. `affinity_map()` is the maximum a posteriori estimate
 #' under the prior `alpha ~ Normal(0, prior_sd)`. `affinity_posterior()` summarises the
 #' posterior under the same prior, integrated numerically (no sampling).
 #'
 #' @param k Number of sites at which both species occur.
 #' @param m_i,m_j Number of sites at which each species occurs.
 #' @param N Number of sites.
+#' @param cap Limit on the absolute value of the maximum likelihood estimate; `NULL` (the
+#'   default) gives `min(log(2 * N^2), 10)`, `Inf` the unbounded estimate.
 #' @param prior_sd Prior standard deviation of the affinity.
 #' @param level Probability of the central credible interval.
 #' @param npoints Number of grid points for the numerical integration.
@@ -38,8 +41,8 @@ cooccurrence_counts <- function(Y, occupied_only = FALSE) {
 #'   `upper`, `pd` (probability of direction: posterior probability that the affinity has
 #'   the sign of its median) and `p_positive` (posterior probability that it is positive).
 #' @export
-affinity_mle <- function(k, m_i, m_j, N) {
-  jl("mle", k, m_i, m_j, N)
+affinity_mle <- function(k, m_i, m_j, N, cap = NULL) {
+  if (is.null(cap)) jl("mle", k, m_i, m_j, N) else jl("mle", k, m_i, m_j, N, cap = cap)
 }
 
 #' @rdname affinity_mle

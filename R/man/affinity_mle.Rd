@@ -6,7 +6,7 @@
 \alias{affinity_posterior}
 \title{Affinity of a pair of species}
 \usage{
-affinity_mle(k, m_i, m_j, N)
+affinity_mle(k, m_i, m_j, N, cap = NULL)
 
 affinity_map(k, m_i, m_j, N, prior_sd = 3)
 
@@ -18,6 +18,9 @@ affinity_posterior(k, m_i, m_j, N, prior_sd = 4, level = 0.95, npoints = 1001)
 \item{m_i, m_j}{Number of sites at which each species occurs.}
 
 \item{N}{Number of sites.}
+
+\item{cap}{Limit on the absolute value of the maximum likelihood estimate; `NULL` (the
+default) gives `min(log(2 * N^2), 10)`, `Inf` the unbounded estimate.}
 
 \item{prior_sd}{Prior standard deviation of the affinity.}
 
@@ -37,8 +40,9 @@ of `N` sites and co-occur at `k` of them. The arguments are recycled, so several
 can be estimated in one call.
 }
 \details{
-`affinity_mle()` is the maximum likelihood estimate, which is infinite when `k` is the
-largest or smallest value possible. `affinity_map()` is the maximum a posteriori estimate
+`affinity_mle()` is the maximum likelihood estimate. It is infinite when `k` is the
+largest or smallest value possible, and, as in `CooccurrenceAffinity::ML.Alpha()`, is
+limited to `[-cap, cap]`. `affinity_map()` is the maximum a posteriori estimate
 under the prior `alpha ~ Normal(0, prior_sd)`. `affinity_posterior()` summarises the
 posterior under the same prior, integrated numerically (no sampling).
 }

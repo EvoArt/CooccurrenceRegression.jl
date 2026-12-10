@@ -60,24 +60,28 @@ function _check_k(k, mi, mj, N)
 end
 
 """
-    affinity_mle(k, m_i, m_j, N)
+    affinity_mle(k, m_i, m_j, N; cap=min(log(2N^2), 10))
 
 Maximum likelihood estimate of the affinity (log odds ratio) `α` of two species that occupy
 `m_i` and `m_j` of `N` sites and co-occur at `k` of them: the value at which the expected
 number of co-occurrences equals `k` (Mainali et al. 2022).
 
-The estimate is `Inf` when `k` is the largest value possible given the prevalences and `-Inf`
-when it is the smallest. It is `NaN` when only one value of `k` is possible, in which case
-the data say nothing about `α`. See [`affinity_map`](@ref) for an estimate that is always
-finite.
+The likelihood has no maximum when `k` is the largest value possible given the prevalences
+(the estimate is `+Inf`) or the smallest (`-Inf`). As in `ML.Alpha` of the R package
+CooccurrenceAffinity (Mainali & Slud 2025), the estimate is limited to `[-cap, cap]`, with
+`cap = min(log(2N²), 10)` by default; `cap=Inf` gives the unbounded estimate. It is `NaN`
+when only one value of `k` is possible, in which case the data say nothing about `α`. See
+[`affinity_map`](@ref) for an estimate that is finite without a cap.
 """
-function affinity_mle(k::Integer, mi::Integer, mj::Integer, N::Integer)
+function affinity_mle(k::Integer, mi::Integer, mj::Integer, N::Integer; cap::Real=_mle_cap(N))
+    cap > 0 || throw(ArgumentError("cap must be positive, got $cap"))
     lo, hi = _check_k(k, mi, mj, N)
     lo == hi && return NaN
-    k == hi && return Inf
-    k == lo && return -Inf
-    return _affinity_root(k, mi, mj, N, 0.0)
+    a = k == hi ? Inf : k == lo ? -Inf : _affinity_root(k, mi, mj, N, 0.0)
+    return clamp(a, -float(cap), float(cap))
 end
+
+_mle_cap(N) = min(log(2 * float(N)^2), 10.0)
 
 """
     affinity_map(k, m_i, m_j, N; prior_sd=3.0)

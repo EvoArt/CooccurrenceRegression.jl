@@ -111,15 +111,19 @@ def cooccurrence_counts(Y, occupied_only=False):
     return Counts(_square(_np(K), labels), m if labels is None else pd.Series(m, index=labels), int(N))
 
 
-def affinity_mle(k, m_i, m_j, N):
+def affinity_mle(k, m_i, m_j, N, cap=None):
     """Maximum likelihood estimate of the affinity (log odds ratio) of two species.
 
     The species occupy ``m_i`` and ``m_j`` of ``N`` sites and co-occur at ``k`` of them. The
-    estimate is infinite when ``k`` is the largest or smallest value possible. Arguments may
-    be arrays, which are broadcast.
+    estimate is infinite when ``k`` is the largest or smallest value possible and, as in
+    ``ML.Alpha`` of the R package CooccurrenceAffinity, is limited to ``[-cap, cap]``:
+    ``cap=None`` gives ``min(log(2 N^2), 10)`` and ``cap=numpy.inf`` the unbounded estimate.
+    Arguments may be arrays, which are broadcast.
     """
     scalar, args = _vector(k, m_i, m_j, N)
-    return _result(setup().mle(*args), scalar)
+    if cap is None:
+        return _result(setup().mle(*args), scalar)
+    return _result(setup().mle(*args, cap=float(cap)), scalar)
 
 
 def affinity_map(k, m_i, m_j, N, prior_sd=3.0):

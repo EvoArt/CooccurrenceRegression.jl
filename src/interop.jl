@@ -23,7 +23,9 @@ end
 
 counts(Y; occupied_only=false) = CR.cooccurrence_counts(_presence(Y); occupied_only=Bool(occupied_only))
 
-mle(k, mi, mj, N) = CR.affinity_mle.(_ints(k), _ints(mi), _ints(mj), _ints(N))
+mle(k, mi, mj, N; cap=nothing) = cap === nothing ?
+    CR.affinity_mle.(_ints(k), _ints(mi), _ints(mj), _ints(N)) :
+    CR.affinity_mle.(_ints(k), _ints(mi), _ints(mj), _ints(N); cap=Float64(cap))
 
 map_estimate(k, mi, mj, N; prior_sd=3.0) =
     CR.affinity_map.(_ints(k), _ints(mi), _ints(mj), _ints(N); prior_sd=Float64(prior_sd))

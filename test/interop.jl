@@ -8,6 +8,7 @@
     # R passes Int32 and Float64 where Julia expects Int
     @test I.counts(Int32.(Y)) == (K, m, n)
     @test I.mle(Float64(K[2, 1]), m[2], m[1], N) == [affinity_mle(K[2, 1], m[2], m[1], N)]
+    @test I.mle(5.0, 5, 9, 12; cap=Inf) == [Inf]
     @test I.map_estimate(Int32[K[2, 1], K[3, 1]], [m[2], m[3]], m[1], N; prior_sd=2) ==
           [affinity_map(K[i, 1], m[i], m[1], N; prior_sd=2.0) for i in 2:3]
     post = I.posterior(K[2, 1], m[2], m[1], N)
