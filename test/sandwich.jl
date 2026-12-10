@@ -66,7 +66,7 @@
     chn = cooccurrence_regression(Xs, Y, 300; n_adapts=100)
     adj = sandwich_adjust(chn, Xs, Y)
     @test names(adj) == names(chn)
-    @test adj[:lp] == chn[:lp]
+    @test Array(adj[names(chn, :internals)]) == Array(chn[names(chn, :internals)])
     λn = [Symbol("λ[$i]") for i in 1:S]
     @test Array(adj[λn]) == Array(chn[λn])
     pn = [Symbol("α"), Symbol("β[1]"), Symbol("β[2]")]
