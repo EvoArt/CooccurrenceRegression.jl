@@ -103,3 +103,24 @@ end
     @test a[Symbol("β[1]")] == b[Symbol("β[1]")]
     @test_throws DimensionMismatch cooccurrence_regression(X[1:8, 1:8], Y, g, 40)
 end
+
+@testset "sampling on the identified scale" begin
+    G = 7
+    Q = reduce(hcat, [CooccurrenceRegression._sum_to_zero(Float64.(1:G-1 .== q)) for q in 1:G-1])
+    @test Q' * Q ≈ I(G - 1)
+    @test maximum(abs, sum(Q, dims=1)) < 1e-12
+
+    # no informative pairs: the restored draws follow the priors of α and λ
+    S, N, σ0, σλ = 6, 10, 4.0, 1.5
+    model = CooccurrenceRegression.regression(zeros(1, S, S), zeros(Int, S, S), S, N, zeros(Int, S);
+                                              priors=[σ0, 1.0, σλ])
+    chn = sample(Random.MersenneTwister(2), model, Prior(), 20_000; progress=false,
+                 chain_type=CooccurrenceRegression.MCMCChains.Chains)
+    chn = CooccurrenceRegression._restore_alpha_lambda(chn, S, σ0, σλ; rng=Random.MersenneTwister(3))
+    @test names(chn, :parameters) == [:α; Symbol("β[1]"); [Symbol("λ[$i]") for i in 1:S]]
+    α = vec(chn[:α])
+    λ = reduce(hcat, [vec(chn[Symbol("λ[$i]")]) for i in 1:S])
+    @test std(α) ≈ σ0 rtol = 0.03
+    @test all(isapprox.(std(λ, dims=1), σλ; rtol=0.03))
+    @test maximum(abs, cor([α λ]) - I) < 0.04
+end

@@ -1,25 +1,60 @@
 
-@model function regression(Xs,k, n_obs,N,m, n_X = size(Xs,1);priors =[4.0,1.0,1.0],lik=fnch_logpdf)
-   
-    # Priors
-    α ~ Normal(0.0,priors[1])
-    β ~ filldist(Normal(0.0,priors[2]),n_X)
-    λ ~ filldist(Normal(0.0,priors[3]),n_obs)
-    lp = 0.0
-    for j in 1:n_obs-1
-        mB = m[j]
-        for i in j+1:n_obs
-            mA = m[i]
-            if (0<mA<N) & (0<mB<N)
-                μ = α+λ[i] +λ[j]
-                for pred in 1:n_X
-                    μ += β[pred]*Xs[pred,i,j] 
-                end
-                lp += lik(k[i,j], mA, mB, N, μ)
-            end
-        end
+# α + λ[i] + λ[j] is unchanged by λ .+ c, α - 2c, so only the priors place α and mean(λ), and
+# NUTS crawls along that ridge when there are many species. The models therefore sample
+# a = α + 2mean(λ) and the centred λ (coordinates z in an orthonormal basis of the sum-to-zero
+# vectors), with the priors these have under α ~ Normal(0, σ_0), λ[i] ~ Normal(0, σ_λ).
+# `_restore_alpha_lambda` then draws mean(λ) given a, which involves the priors only, and
+# returns α and λ: the posterior is the same as for the model written in α and λ.
+
+# Helmert basis: column q is (1, …, 1, -q, 0, …, 0) / sqrt(q(q + 1)), with q ones.
+function _sum_to_zero(z::AbstractVector{T}) where {T}
+    G = length(z) + 1
+    x = Vector{T}(undef, G)
+    s = zero(T)
+    for j in G:-1:1
+        j < G && (s += z[j] / sqrt(j * (j + 1)))
+        x[j] = j > 1 ? s - (j - 1) * z[j-1] / sqrt((j - 1) * j) : s
     end
-    Turing.@addlogprob! lp
+    return x
+end
+
+_a_sd(σ0, σλ, G) = sqrt(σ0^2 + 4σλ^2 / G)
+
+# Chain of a model above with a, z replaced by α, λ. `L` intercepts (site types), each with its
+# own G species effects; parameter names as for the model written in α and λ.
+function _restore_alpha_lambda(chn, G, σ0, σλ; L=0, rng=Random.default_rng())
+    nm = names(chn)
+    col = Dict(replace(string(n), " " => "") => j for (j, n) in enumerate(nm))
+    ls = L == 0 ? [""] : [",$l" for l in 1:L]
+    ia = [col[L == 0 ? "a" : "a[$l]"] for l in eachindex(ls)]
+    iz = [col["z[$i$s]"] for i in 1:G-1, s in ls]
+    v = chn.value.data
+    n_it, _, n_ch = size(v)
+    prec = G / σλ^2 + 4 / σ0^2
+    A = zeros(n_it, length(ls), n_ch)
+    Λ = zeros(n_it, G * length(ls), n_ch)
+    for c in 1:n_ch, t in 1:n_it, l in eachindex(ls)
+        a = Float64(v[t, ia[l], c])
+        λbar = 2a / σ0^2 / prec + randn(rng) / sqrt(prec)
+        A[t, l, c] = a - 2λbar
+        Λ[t, (l-1)*G+1:l*G, c] .= _sum_to_zero(Float64.(v[t, iz[:, l], c])) .+ λbar
+    end
+    internals = names(chn, :internals)
+    replaced = Set([ia; vec(iz)])
+    others = [n for (j, n) in enumerate(nm) if !(j in replaced) && !(n in internals)]
+    αnames = L == 0 ? [Symbol("α")] : [Symbol("α[$l]") for l in 1:L]
+    λnames = L == 0 ? [Symbol("λ[$i]") for i in 1:G] : [Symbol("λ[$i, $l]") for l in 1:L for i in 1:G]
+    vals = cat(A, Float64.(v[:, [col[replace(string(n), " " => "")] for n in others], :]), Λ,
+               Float64.(v[:, [col[replace(string(n), " " => "")] for n in internals], :]); dims=2)
+    return MCMCChains.Chains(vals, [αnames; others; λnames; internals], Dict(:internals => internals);
+                             iterations=range(chn), info=chn.info)
+end
+
+@model function regression(Xs,k, n_obs,N,m, n_X = size(Xs,1);priors =[4.0,1.0,1.0],lik=fnch_logpdf)
+    a ~ Normal(0.0,_a_sd(priors[1],priors[3],n_obs))
+    β ~ filldist(Normal(0.0,priors[2]),n_X)
+    z ~ filldist(Normal(0.0,priors[3]),n_obs-1)
+    Turing.@addlogprob! sub_regression(Xs,k,n_obs,N,m,n_X,β,_sum_to_zero(z),a,lik)
 end
 
 function sub_regression(Xs,k,n_obs,N,m,n_X,β,λ,α,lik=fnch_logpdf)
@@ -43,30 +78,31 @@ end
 
 @model function h_regression(P,N_obs,n_p,n_X;priors =[4.0,1.0,1.0,2.0,0.1],lik=fnch_logpdf)
    
-    # Priors
-    α ~ Normal(0.0,priors[1])
-    λ ~ filldist(Normal(0.0,priors[2]),N_obs)
+    a ~ Normal(0.0,_a_sd(priors[1],priors[2],N_obs))
+    z ~ filldist(Normal(0.0,priors[2]),N_obs-1)
     βμ ~ filldist(Normal(0.0,priors[3]),n_X)
     βσ ~ filldist(Gamma(priors[4],priors[5]),n_X)
     β ~ filldist(Normal(0.0,1.0),n_X,n_p)
+    λ = _sum_to_zero(z)
     λinds = 0:0
     for i in eachindex(P)
         p=P[i]
         λinds = (λinds[end]+1):(λinds[end]+p[3])
-        Turing.@addlogprob!  sub_regression(p...,n_X,(β[:,i] .* βσ) .+ βμ,λ[λinds],α,lik)
+        Turing.@addlogprob!  sub_regression(p...,n_X,(β[:,i] .* βσ) .+ βμ,λ[λinds],a,lik)
     end
 end
 
 # Pairs within groups, with regression coefficients shared by all groups.
 @model function within_regression(P,N_obs,n_X;priors =[4.0,1.0,1.0],lik=fnch_logpdf)
-    α ~ Normal(0.0,priors[1])
+    a ~ Normal(0.0,_a_sd(priors[1],priors[3],N_obs))
     β ~ filldist(Normal(0.0,priors[2]),n_X)
-    λ ~ filldist(Normal(0.0,priors[3]),N_obs)
+    z ~ filldist(Normal(0.0,priors[3]),N_obs-1)
+    λ = _sum_to_zero(z)
     λinds = 0:0
     for i in eachindex(P)
         p=P[i]
         λinds = (λinds[end]+1):(λinds[end]+p[3])
-        Turing.@addlogprob!  sub_regression(p...,n_X,β,λ[λinds],α,lik)
+        Turing.@addlogprob!  sub_regression(p...,n_X,β,λ[λinds],a,lik)
     end
 end
 
@@ -74,23 +110,24 @@ end
 # regression coefficients and each has its own intercept and species effects.
 @model function strata_regression(Xs,P,n_obs,n_X;priors =[4.0,1.0,1.0],lik=fnch_logpdf)
     n_strata = length(P)
-    α ~ filldist(Normal(0.0,priors[1]),n_strata)
+    a ~ filldist(Normal(0.0,_a_sd(priors[1],priors[3],n_obs)),n_strata)
     β ~ filldist(Normal(0.0,priors[2]),n_X)
-    λ ~ filldist(Normal(0.0,priors[3]),n_obs,n_strata)
+    z ~ filldist(Normal(0.0,priors[3]),n_obs-1,n_strata)
     for l in 1:n_strata
         k,N,m = P[l]
-        Turing.@addlogprob!  sub_regression(Xs,k,n_obs,N,m,n_X,β,λ[:,l],α[l],lik)
+        Turing.@addlogprob!  sub_regression(Xs,k,n_obs,N,m,n_X,β,_sum_to_zero(z[:,l]),a[l],lik)
     end
 end
 
 # Site-weighted likelihood: one precomputed `WeightedPair` per informative pair.
 @model function weighted_regression(Xs,pairs,n_obs,n_X;priors =[4.0,1.0,1.0])
-    α ~ Normal(0.0,priors[1])
+    a ~ Normal(0.0,_a_sd(priors[1],priors[3],n_obs))
     β ~ filldist(Normal(0.0,priors[2]),n_X)
-    λ ~ filldist(Normal(0.0,priors[3]),n_obs)
+    z ~ filldist(Normal(0.0,priors[3]),n_obs-1)
+    λ = _sum_to_zero(z)
     lp = 0.0
     for p in pairs
-        μ = α+λ[p.i] +λ[p.j]
+        μ = a+λ[p.i] +λ[p.j]
         for pred in 1:n_X
             μ += β[pred]*Xs[pred,p.i,p.j]
         end
@@ -161,7 +198,9 @@ sites carry no information and their pairs are left out of the likelihood.
 
 Sampling uses NUTS and returns an `MCMCChains.Chains` object with parameters `α`, `β[p]` (in
 the order the explanatory variables were given) and `λ[i]` (in the order of the columns of
-`Y`).
+`Y`). The data identify only `α + 2mean(λ)` and the deviations of `λ` from their mean, so the
+sampler works with these and `α`, `λ` are recovered exactly afterwards; this does not change
+the posterior.
 
 # Keyword arguments
 - `alpha_sd=4.0`, `beta_sd=1.0`, `lambda_sd=1.0`: prior standard deviations.
@@ -219,7 +258,8 @@ function cooccurrence_regression(Xs::Vector,Y,n_iter::Real=1000;drop_lambda=fals
         pairs = site_weighted_pairs(Y; b = site_weights === true ? nothing : site_weights)
         inference_model = weighted_regression(X_3D, pairs, n_obs, n_X; priors =[alpha_sd,beta_sd,lambda_sd])
         adtype = something(adtype, default_adtype(1 + n_X + n_obs))
-        chn = Turing.sample(inference_model, NUTS(n_adapts,delta; adtype=adtype),n_iter; chain_type=MCMCChains.Chains)
+        chn = Turing.sample(rng, inference_model, NUTS(n_adapts,delta; adtype=adtype),n_iter; chain_type=MCMCChains.Chains)
+        chn = _restore_alpha_lambda(chn, n_obs, alpha_sd, lambda_sd; rng)
         return drop_lambda ? _drop_lambda(chn) : chn
     end
     if strata !== nothing
@@ -235,6 +275,7 @@ function cooccurrence_regression(Xs::Vector,Y,n_iter::Real=1000;drop_lambda=fals
         inference_model = strata_regression(X_3D, P, n_obs, n_X; priors =[alpha_sd,beta_sd,lambda_sd], lik)
         adtype = something(adtype, default_adtype(length(P) * (1 + n_obs) + n_X))
         chn = Turing.sample(rng, inference_model, NUTS(n_adapts,delta; adtype=adtype),n_iter; chain_type=MCMCChains.Chains)
+        chn = _restore_alpha_lambda(chn, n_obs, alpha_sd, lambda_sd; L=length(P), rng)
         if sandwich
             chn = sandwich_adjust(chn, Xs, Y; strata, method=sandwich_method, widen_only=sandwich_widen_only, B=sandwich_B, rng, metric, alpha_sd, beta_sd, lambda_sd)
         end
@@ -248,6 +289,7 @@ function cooccurrence_regression(Xs::Vector,Y,n_iter::Real=1000;drop_lambda=fals
     inference_model = regression(X_3D, k, n_obs, n_sample, m; priors =[alpha_sd,beta_sd,lambda_sd], lik)
     adtype = something(adtype, default_adtype(1 + n_X + n_obs))
     chn = Turing.sample(rng, inference_model, NUTS(n_adapts,delta; adtype=adtype),n_iter; chain_type=MCMCChains.Chains)
+    chn = _restore_alpha_lambda(chn, n_obs, alpha_sd, lambda_sd; rng)
     if sandwich
         chn = sandwich_adjust(chn, Xs, Y; method=sandwich_method, widen_only=sandwich_widen_only, B=sandwich_B, rng, metric, alpha_sd, beta_sd, lambda_sd)
     end
@@ -329,6 +371,7 @@ function cooccurrence_regression(Xs::Vector,Y,g::AbstractVector,n_iter::Real=100
     end
     adtype = something(adtype, default_adtype(n_params))
     chn = Turing.sample(rng, inference_model, NUTS(n_adapts,delta; adtype=adtype),n_iter; chain_type=MCMCChains.Chains)
+    chn = _restore_alpha_lambda(chn, S, alpha_sd, lambda_sd; rng)
     if sandwich
         chn = sandwich_adjust(chn, Xs, Y, g; group_range, method=sandwich_method, widen_only=sandwich_widen_only, B=sandwich_B, rng, metric, alpha_sd, beta_sd, lambda_sd)
     end
