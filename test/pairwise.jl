@@ -20,7 +20,8 @@
         @test affinity_mle(2, 5, 9, 12) == -log(2 * 12^2)
         @test affinity_mle(5, 5, 9, 200) == 10
         @test affinity_mle(5, 5, 9, 12; cap=3) == 3
-        @test affinity_mle(3, 5, 9, 12; cap=1e-6) == 1e-6
+        @test affinity_mle(4, 5, 9, 12; cap=1e-6) == 1e-6
+        @test affinity_mle(3, 5, 9, 12; cap=1e-6) == -1e-6
         @test isnan(affinity_mle(0, 0, 9, 12))
         @test_throws ArgumentError affinity_mle(6, 5, 9, 12)
         @test_throws ArgumentError affinity_mle(3, 5, 9, 12; cap=0)
