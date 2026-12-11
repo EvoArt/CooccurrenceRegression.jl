@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=61"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -8,7 +8,7 @@ version = "0.1.0"
 description = "Bayesian estimation of co-occurrence affinity with dyadic regression (Python interface to CooccurrenceRegression.jl)"
 readme = "README.md"
 authors = [{ name = "Arthur Newbury", email = "a.r.newbury@exeter.ac.uk" }]
-license = { text = "MIT" }
+license = "MIT"
 requires-python = ">=3.9"
 dependencies = ["juliacall>=0.9.20", "numpy", "pandas"]
 
